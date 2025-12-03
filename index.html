@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>教育策展預算編列學習單</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- FontAwesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- PDF Tools -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
+        body { font-family: 'Noto Sans TC', sans-serif; }
+        @media print {
+            .no-print { display: none !important; }
+            .print-content { box-shadow: none !important; padding: 0 !important; }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen py-8 px-4">
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        const BudgetLearningSheet = () => {
+            // 基本資料
+            const [info, setInfo] = useState({
+                teamName: '',
+                studentNames: '',
+                date: new Date().toISOString().split('T')[0]
+            });
+
+            // 預算項目 (預設給幾個範例讓學生參考)
+            const [items, setItems] = useState([
+                { id: 1, category: '製作與硬體', name: '蜂巢板環保展架', spec: '高200cm, 可回收材質', price: 3500, quantity: 3, note: '符合零碳主題' },
+                { id: 2, category: '人事費', name: '互動程式工讀生', spec: '時薪$183 x 40小時', price: 7320, quantity: 1, note: '開發碳足跡計算機' },
+            ]);
+
+            // 策略思考題
+            const [strategy, setStrategy] = useState({
+                resourceExchange: '', // 資源交換
+                hiddenCosts: '',      // 隱形成本
+                budgetPriorities: ''  // 預算優先序
+            });
+
+            const [totalAmount, setTotalAmount] = useState(0);
+            const BUDGET_LIMIT = 80000; // 預算上限
+            const printRef = useRef(null);
+            const [isGenerating, setIsGenerating] = useState(false);
+
+            // 自動計算總金額
+            useEffect(() => {
+                const sum = items.reduce((acc, item) => acc + (item.price * item.quantity), 0);
+                setTotalAmount(sum);
+            }, [items]);
+
+            // 處理基本資料輸入
+            const handleInfoChange = (e) => {
+                setInfo({ ...info, [e.target.name]: e.target.value });
+            };
+
+            // 處理策略題輸入
+            const handleStrategyChange = (e) => {
+                setStrategy({ ...strategy, [e.target.name]: e.target.value });
+            };
+
+            // 預算表格操作
+            const addItem = () => {
+                setItems([...items, { id: Date.now(), category: '行政與雜支', name: '', spec: '', price: 0, quantity: 1, note: '' }]);
+            };
+
+            const updateItem = (id, field, value) => {
+                setItems(items.map(item => item.id === id ? { ...item, [field]: value } : item));
+            };
+
+            const deleteItem = (id) => {
+                setItems(items.filter(item => item.id !== id));
+            };
+
+            // PDF 下載
+            const handleDownloadPdf = async () => {
+                if (!printRef.current) return;
+                setIsGenerating(true);
+                try {
+                    await new Promise(resolve => setTimeout(resolve, 100)); // 等待畫面渲染
+                    const element = printRef.current;
+                    const canvas = await html2canvas(element, {
+                        scale: 2,
+                        useCORS: true,
+                        logging: false,
+                        backgroundColor: '#ffffff'
+                    });
+
+                    const imgData = canvas.toDataURL('image/png');
+                    const { jsPDF } = window.jspdf;
+                    const pdf = new jsPDF('p', 'mm', 'a4');
+                    const imgWidth = 210;
+                    const pageHeight = 297;
+                    const imgHeight = (canvas.height * imgWidth) / canvas.width;
+                    let heightLeft = imgHeight;
+                    let position = 0;
+
+                    pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                    heightLeft -= pageHeight;
+
+                    while (heightLeft >= 0) {
+                        position = heightLeft - imgHeight;
+                        pdf.addPage();
+                        pdf.addImage(imgData, 'PNG', 0, position, imgWidth, imgHeight);
+                        heightLeft -= pageHeight;
+                    }
+
+                    pdf.save(`預算編列學習單_${info.teamName || '未命名'}.pdf`);
+                } catch (error) {
+                    alert('PDF 生成失敗，建議使用瀏覽器列印功能存成 PDF。');
+                    console.error(error);
+                } finally {
+                    setIsGenerating(false);
+                }
+            };
+
+            return (
+                <div className="font-sans text-gray-800">
+                    {/* 頂部工具列 */}
+                    <div className="max-w-5xl mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm no-print border border-gray-200">
+                        <h1 className="text-xl font-bold text-gray-800 flex items-center gap-2">
+                            <i className="fas fa-file-invoice-dollar text-green-600"></i> 教育策展預算編列學習單
+                        </h1>
+                        <button 
+                            onClick={handleDownloadPdf} 
+                            disabled={isGenerating}
+                            className={`flex items-center gap-2 bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700 transition-colors shadow-sm font-medium ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
+                        >
+                            {isGenerating ? <span><i className="fas fa-spinner fa-spin"></i> 生成中...</span> : <span><i className="fas fa-download"></i> 下載 PDF</span>}
+                        </button>
+                    </div>
+
+                    {/* 主要內容區 (A4 寬度) */}
+                    <div ref={printRef} className="print-content max-w-5xl mx-auto bg-white p-10 rounded-xl shadow-lg">
+                        
+                        {/* Header */}
+                        <div className="border-b-2 border-gray-100 pb-6 mb-8">
+                            <h2 className="text-2xl font-bold text-gray-800 text-center mb-6">專案預算編列與資源規劃表</h2>
+                            <div className="grid grid-cols-3 gap-6 bg-gray-50 p-6 rounded-lg border border-gray-100">
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-500 mb-1">組別名稱</label>
+                                    <input type="text" name="teamName" value={info.teamName} onChange={handleInfoChange} className="w-full border border-gray-300 rounded p-2 focus:outline-none focus:border-green-500" placeholder="例如：第一組、第二組..." />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-500 mb-1">組員姓名</label>
+                                    <input type="text" name="studentNames" value={info.studentNames} onChange={handleInfoChange} className="w-full border border-gray-300 rounded p-2 focus:outline-none focus:border-green-500" placeholder="姓名1、姓名2..." />
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-bold text-gray-500 mb-1">日期</label>
+                                    <input type="date" name="date" value={info.date} onChange={handleInfoChange} className="w-full border border-gray-300 rounded p-2 focus:outline-none focus:border-green-500" />
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* 情境說明 */}
+                        <div className="mb-8 bg-blue-50 border-l-4 border-blue-500 p-4 rounded-r-lg">
+                            <h3 className="text-lg font-bold text-blue-800 mb-2 flex items-center gap-2">
+                                <i className="fas fa-bullseye"></i> 情境任務：零碳校園——未來生活實驗室
+                            </h3>
+                            <ul className="text-sm text-gray-700 list-disc list-inside space-y-1">
+                                <li><strong>目標：</strong> 在圖書館大廳舉辦微型展，推廣「個人碳足跡」概念，觸及 1000 人次。</li>
+                                <li><strong>預算上限：</strong> <strong>NT$ 80,000 (含稅)</strong>。</li>
+                                <li><strong>必須包含：</strong> 綠色環保展架、數位互動裝置 (iPad/觸控螢幕)、線上宣傳廣告、低碳贈品。</li>
+                            </ul>
+                        </div>
+
+                        {/* 預算表 */}
+                        <div className="mb-8">
+                            <div className="flex justify-between items-end mb-3">
+                                <h3 className="text-xl font-bold text-gray-700"><i className="fas fa-list-ol"></i> 預算細項編列</h3>
+                                <div className={`text-lg font-bold px-4 py-1 rounded border ${totalAmount > BUDGET_LIMIT ? 'text-red-600 bg-red-50 border-red-200' : 'text-green-600 bg-green-50 border-green-200'}`}>
+                                    總計：${totalAmount.toLocaleString()} <span className="text-xs text-gray-400 font-normal">/ 上限 $80,000</span>
+                                </div>
+                            </div>
+                            
+                            <div className="overflow-hidden border border-gray-200 rounded-lg">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="bg-gray-100 text-gray-600 font-bold uppercase">
+                                        <tr>
+                                            <th className="px-4 py-3 w-32">類別</th>
+                                            <th className="px-4 py-3">項目名稱</th>
+                                            <th className="px-4 py-3 w-48">規格/說明</th>
+                                            <th className="px-4 py-3 w-24 text-right">單價</th>
+                                            <th className="px-4 py-3 w-20 text-center">數量</th>
+                                            <th className="px-4 py-3 w-32 text-right">小計</th>
+                                            <th className="px-4 py-3 w-12 no-print"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100">
+                                        {items.map(item => (
+                                            <tr key={item.id} className="hover:bg-gray-50">
+                                                <td className="p-2">
+                                                    <select 
+                                                        value={item.category} 
+                                                        onChange={(e) => updateItem(item.id, 'category', e.target.value)}
+                                                        className="w-full p-2 border border-gray-300 rounded bg-white focus:outline-none"
+                                                    >
+                                                        <option>人事費</option>
+                                                        <option>製作與硬體</option>
+                                                        <option>行銷與宣傳</option>
+                                                        <option>行政與雜支</option>
+                                                    </select>
+                                                </td>
+                                                <td className="p-2">
+                                                    <input 
+                                                        type="text" 
+                                                        value={item.name} 
+                                                        onChange={(e) => updateItem(item.id, 'name', e.target.value)} 
+                                                        className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:border-green-500" 
+                                                        placeholder="項目名稱" 
+                                                    />
+                                                </td>
+                                                <td className="p-2">
+                                                    <input 
+                                                        type="text" 
+                                                        value={item.spec} 
+                                                        onChange={(e) => updateItem(item.id, 'spec', e.target.value)} 
+                                                        className="w-full p-2 border border-gray-300 rounded focus:outline-none focus:border-green-500 text-xs text-gray-500" 
+                                                        placeholder="規格說明" 
+                                                    />
+                                                </td>
+                                                <td className="p-2">
+                                                    <input 
+                                                        type="number" 
+                                                        value={item.price} 
+                                                        onChange={(e) => updateItem(item.id, 'price', Number(e.target.value))} 
+                                                        className="w-full p-2 border border-gray-300 rounded text-right focus:outline-none focus:border-green-500" 
+                                                    />
+                                                </td>
+                                                <td className="p-2">
+                                                    <input 
+                                                        type="number" 
+                                                        value={item.quantity} 
+                                                        onChange={(e) => updateItem(item.id, 'quantity', Number(e.target.value))} 
+                                                        className="w-full p-2 border border-gray-300 rounded text-center focus:outline-none focus:border-green-500" 
+                                                    />
+                                                </td>
+                                                <td className="px-4 py-3 text-right font-bold text-gray-700">
+                                                    ${(item.price * item.quantity).toLocaleString()}
+                                                </td>
+                                                <td className="p-2 text-center no-print">
+                                                    <button onClick={() => deleteItem(item.id)} className="text-gray-400 hover:text-red-500 transition-colors">
+                                                        <i className="fas fa-trash-alt"></i>
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                                <button 
+                                    onClick={addItem} 
+                                    className="w-full py-3 bg-gray-50 text-green-600 font-bold hover:bg-green-50 transition-colors border-t border-gray-200 no-print"
+                                >
+                                    <i className="fas fa-plus-circle"></i> 新增項目
+                                </button>
+                            </div>
+                        </div>
+
+                        {/* 策略思考題 */}
+                        <div className="mb-6">
+                            <h3 className="text-xl font-bold text-gray-700 mb-4 flex items-center gap-2">
+                                <i className="fas fa-brain"></i> 策略與反思
+                            </h3>
+                            
+                            <div className="grid gap-6">
+                                <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">1. 資源交換策略 (Resource Exchange)</label>
+                                    <p className="text-xs text-gray-500 mb-2">如果預算不足，你們打算用什麼「非金錢」的方式取得資源？(例如：跟誰合作？提供什麼互惠？)</p>
+                                    <textarea 
+                                        name="resourceExchange" 
+                                        value={strategy.resourceExchange} 
+                                        onChange={handleStrategyChange} 
+                                        rows="3" 
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500 text-sm resize-none"
+                                        placeholder="例如：我們計畫跟圖書館合作，以『推廣電子書借閱』為交換條件，免費使用大廳的電視牆..."
+                                    ></textarea>
+                                </div>
+
+                                <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">2. 隱形成本考量 (Hidden Costs)</label>
+                                    <p className="text-xs text-gray-500 mb-2">除了表列項目，你們還預留了哪些「看不見的錢」？(例如：稅金、誤餐費、清運費...)</p>
+                                    <textarea 
+                                        name="hiddenCosts" 
+                                        value={strategy.hiddenCosts} 
+                                        onChange={handleStrategyChange} 
+                                        rows="3" 
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500 text-sm resize-none"
+                                        placeholder="例如：我們在『雜支』中預留了 $3000 的垃圾清運費，因為展架撤場後的廢棄物無法直接丟校園垃圾桶..."
+                                    ></textarea>
+                                </div>
+
+                                <div className="bg-gray-50 p-4 rounded-lg border border-gray-100">
+                                    <label className="block text-sm font-bold text-gray-700 mb-2">3. 預算配置邏輯 (Priorities)</label>
+                                    <p className="text-xs text-gray-500 mb-2">為什麼你們將大部分的錢花在ＯＯ類別？這如何呼應「零碳校園」的目標？</p>
+                                    <textarea 
+                                        name="budgetPriorities" 
+                                        value={strategy.budgetPriorities} 
+                                        onChange={handleStrategyChange} 
+                                        rows="3" 
+                                        className="w-full p-3 border border-gray-300 rounded-lg focus:outline-none focus:border-green-500 text-sm resize-none"
+                                        placeholder="例如：我們將 40% 的預算投入在『數位互動裝置』，雖然昂貴，但能減少紙張浪費並吸引學生..."
+                                    ></textarea>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="border-t border-gray-200 mt-8 pt-4 text-center text-xs text-gray-400">
+                            教育策展與實踐課程教材 | 預算編列專題
+                        </div>
+
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<BudgetLearningSheet />);
+    </script>
+</body>
+</html>
