@@ -20,10 +20,6 @@
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&display=swap');
         body { font-family: 'Noto Sans TC', sans-serif; }
-        @media print {
-            .no-print { display: none !important; }
-            .print-content { box-shadow: none !important; padding: 0 !important; }
-        }
     </style>
 </head>
 <body class="bg-gray-100 min-h-screen py-8 px-4">
@@ -40,7 +36,7 @@
                 date: new Date().toISOString().split('T')[0]
             });
 
-            // 預算項目 (預設給幾個範例讓學生參考)
+            // 預算項目
             const [items, setItems] = useState([
                 { id: 1, category: '製作與硬體', name: '蜂巢板環保展架', spec: '高200cm, 可回收材質', price: 3500, quantity: 3, note: '符合零碳主題' },
                 { id: 2, category: '人事費', name: '互動程式工讀生', spec: '時薪$183 x 40小時', price: 7320, quantity: 1, note: '開發碳足跡計算機' },
@@ -48,57 +44,89 @@
 
             // 策略思考題
             const [strategy, setStrategy] = useState({
-                resourceExchange: '', // 資源交換
-                hiddenCosts: '',      // 隱形成本
-                budgetPriorities: ''  // 預算優先序
+                resourceExchange: '',
+                hiddenCosts: '',
+                budgetPriorities: ''
             });
 
             const [totalAmount, setTotalAmount] = useState(0);
-            const BUDGET_LIMIT = 80000; // 預算上限
+            const BUDGET_LIMIT = 80000;
             const printRef = useRef(null);
             const [isGenerating, setIsGenerating] = useState(false);
 
-            // 自動計算總金額
             useEffect(() => {
                 const sum = items.reduce((acc, item) => acc + (item.price * item.quantity), 0);
                 setTotalAmount(sum);
             }, [items]);
 
-            // 處理基本資料輸入
-            const handleInfoChange = (e) => {
-                setInfo({ ...info, [e.target.name]: e.target.value });
-            };
+            const handleInfoChange = (e) => setInfo({ ...info, [e.target.name]: e.target.value });
+            const handleStrategyChange = (e) => setStrategy({ ...strategy, [e.target.name]: e.target.value });
 
-            // 處理策略題輸入
-            const handleStrategyChange = (e) => {
-                setStrategy({ ...strategy, [e.target.name]: e.target.value });
-            };
+            const addItem = () => setItems([...items, { id: Date.now(), category: '行政與雜支', name: '', spec: '', price: 0, quantity: 1, note: '' }]);
+            const updateItem = (id, field, value) => setItems(items.map(item => item.id === id ? { ...item, [field]: value } : item));
+            const deleteItem = (id) => setItems(items.filter(item => item.id !== id));
 
-            // 預算表格操作
-            const addItem = () => {
-                setItems([...items, { id: Date.now(), category: '行政與雜支', name: '', spec: '', price: 0, quantity: 1, note: '' }]);
-            };
-
-            const updateItem = (id, field, value) => {
-                setItems(items.map(item => item.id === id ? { ...item, [field]: value } : item));
-            };
-
-            const deleteItem = (id) => {
-                setItems(items.filter(item => item.id !== id));
-            };
-
-            // PDF 下載
+            // 改良版 PDF 下載功能
             const handleDownloadPdf = async () => {
                 if (!printRef.current) return;
                 setIsGenerating(true);
                 try {
-                    await new Promise(resolve => setTimeout(resolve, 100)); // 等待畫面渲染
+                    await new Promise(resolve => setTimeout(resolve, 100));
                     const element = printRef.current;
+                    
                     const canvas = await html2canvas(element, {
                         scale: 2,
                         useCORS: true,
                         logging: false,
-                        backgroundColor: '#ffffff'
+                        backgroundColor: '#ffffff',
+                        // 關鍵修正：在截圖當下修改 DOM，將輸入框替換為純文字，解決遮擋問題
+                        onclone: (clonedDoc) => {
+                            // 1. 隱藏所有不需要列印的按鈕 (no-print class)
+                            const noPrintElements = clonedDoc.querySelectorAll('.no-print');
+                            noPrintElements.forEach(el => el.style.display = 'none');
+
+                            // 2. 將所有 input 轉換為 span (純文字顯示)
+                            const inputs = clonedDoc.querySelectorAll('input');
+                            inputs.forEach(input => {
+                                const span = clonedDoc.createElement('span');
+                                span.innerText = input.value;
+                                span.style.display = 'inline-block';
+                                span.style.width = '100%';
+                                span.style.padding = '0.5rem';
+                                span.style.fontSize = '0.875rem'; // text-sm
+                                if (input.parentElement) {
+                                    input.parentElement.replaceChild(span, input);
+                                }
+                            });
+
+                            // 3. 將所有 textarea 轉換為 div (保留換行)
+                            const textareas = clonedDoc.querySelectorAll('textarea');
+                            textareas.forEach(textarea => {
+                                const div = clonedDoc.createElement('div');
+                                div.innerText = textarea.value;
+                                div.style.whiteSpace = 'pre-wrap';
+                                div.style.width = '100%';
+                                div.style.padding = '0.75rem';
+                                div.style.border = '1px solid #e5e7eb'; // 加上細邊框保持排版
+                                div.style.borderRadius = '0.5rem';
+                                div.style.fontSize = '0.875rem';
+                                if (textarea.parentElement) {
+                                    textarea.parentElement.replaceChild(div, textarea);
+                                }
+                            });
+
+                            // 4. 將 select 下拉選單轉換為 span
+                            const selects = clonedDoc.querySelectorAll('select');
+                            selects.forEach(select => {
+                                const span = clonedDoc.createElement('span');
+                                span.innerText = select.options[select.selectedIndex].text;
+                                span.style.padding = '0.5rem';
+                                span.style.fontSize = '0.875rem';
+                                if (select.parentElement) {
+                                    select.parentElement.replaceChild(span, select);
+                                }
+                            });
+                        }
                     });
 
                     const imgData = canvas.toDataURL('image/png');
@@ -132,7 +160,7 @@
             return (
                 <div className="font-sans text-gray-800">
                     {/* 頂部工具列 */}
-                    <div className="max-w-5xl mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm no-print border border-gray-200">
+                    <div className="max-w-5xl mx-auto mb-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-gray-200">
                         <h1 className="text-xl font-bold text-gray-800 flex items-center gap-2">
                             <i className="fas fa-file-invoice-dollar text-green-600"></i> 教育策展預算編列學習單
                         </h1>
@@ -141,12 +169,12 @@
                             disabled={isGenerating}
                             className={`flex items-center gap-2 bg-green-600 text-white px-5 py-2 rounded-lg hover:bg-green-700 transition-colors shadow-sm font-medium ${isGenerating ? 'opacity-50 cursor-not-allowed' : ''}`}
                         >
-                            {isGenerating ? <span><i className="fas fa-spinner fa-spin"></i> 生成中...</span> : <span><i className="fas fa-download"></i> 下載 PDF</span>}
+                            {isGenerating ? <span><i className="fas fa-spinner fa-spin"></i> 處理中...</span> : <span><i className="fas fa-download"></i> 下載 PDF</span>}
                         </button>
                     </div>
 
-                    {/* 主要內容區 (A4 寬度) */}
-                    <div ref={printRef} className="print-content max-w-5xl mx-auto bg-white p-10 rounded-xl shadow-lg">
+                    {/* 主要內容區 */}
+                    <div ref={printRef} className="max-w-5xl mx-auto bg-white p-10 rounded-xl shadow-lg">
                         
                         {/* Header */}
                         <div className="border-b-2 border-gray-100 pb-6 mb-8">
